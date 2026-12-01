@@ -7,7 +7,8 @@ const headers = new Headers();
 afterEach(() => setSessionResolver(undefined));
 
 describe("session lookup", () => {
-  it("reports unavailable when no auth provider is configured", async () => {
+  it("reports unavailable when the provider cannot answer", async () => {
+    setSessionResolver(async () => { throw new Error("not configured"); });
     expect(await getOptionalPrincipal(headers)).toEqual({ status: "unavailable" });
     const result = await requirePrincipal(headers);
     expect(result).toMatchObject({ ok: false, error: { code: "UNAVAILABLE" } });

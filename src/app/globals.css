@@ -111,7 +111,34 @@ nav a,
   transition: opacity 160ms ease;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 1.25rem;
+}
+
+.header-account {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.header-account button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 nav a:hover,
+.header-account:is(a):hover,
+.header-account button:hover,
 .header-action:hover {
   opacity: 0.58;
 }

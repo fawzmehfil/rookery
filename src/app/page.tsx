@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { AccountMenu } from "@/features/account/account-menu";
 import rookeryLogo from "./icon.png";
 
 const board = [
@@ -58,10 +59,13 @@ export default function Home() {
           <a href="https://github.com/fawzmehfil/rookery">GitHub</a>
         </nav>
 
-        <Link className="header-action" href="/editor">
-          Enter the workshop
-          <span aria-hidden="true">↗</span>
-        </Link>
+        <div className="header-actions">
+          <AccountMenu className="header-account" />
+          <Link className="header-action" href="/editor">
+            Enter the workshop
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
       </header>
 
       <section className="hero" id="top">

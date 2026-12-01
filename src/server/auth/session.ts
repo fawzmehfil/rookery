@@ -4,11 +4,12 @@ import { principalSchema } from "@/features/hosted-variants/contracts";
 /**
  * Provider-independent session lookup for server route handlers.
  *
- * Route handlers only depend on this module. The auth provider plugs in a
- * `SessionResolver` that turns the incoming request headers into a verified
- * internal app user ID (or null when signed out). Until a resolver is
- * configured, every lookup reports "unavailable" so private routes answer 503
- * and guest features keep working.
+ * Route handlers only depend on this module. By default it asks the Better
+ * Auth integration (./provider) to turn the request headers into a verified
+ * internal app user ID, or null when signed out. When auth or the database is
+ * not configured or fails, lookups report "unavailable" so private routes
+ * answer 503 and guest features keep working. Tests can plug in their own
+ * resolver with `setSessionResolver`.
  */
 export type SessionLookup =
   | { status: "signed-in"; principal: Principal }
@@ -17,16 +18,20 @@ export type SessionLookup =
 
 export type SessionResolver = (headers: Headers) => Promise<{ userId: string } | null>;
 
-let resolver: SessionResolver | undefined;
+const providerResolver: SessionResolver = async (headers) => {
+  const { resolveBetterAuthSession } = await import("./provider");
+  return resolveBetterAuthSession(headers);
+};
 
-/** Called once by the auth integration (or by a test) to plug in a provider. */
+let resolver: SessionResolver = providerResolver;
+
+/** Test seam: replace the resolver, or pass undefined to restore the provider. */
 export function setSessionResolver(next: SessionResolver | undefined): void {
-  resolver = next;
+  resolver = next ?? providerResolver;
 }
 
 /** Use on pages and routes that work for guests but can show account state. */
 export async function getOptionalPrincipal(headers: Headers): Promise<SessionLookup> {
-  if (!resolver) return { status: "unavailable" };
   let resolved: { userId: string } | null;
   try {
     resolved = await resolver(headers);

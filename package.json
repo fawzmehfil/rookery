@@ -29,6 +29,7 @@
     "verify": "npm run verify:repository && npm run check && npm run audit:production && npm run verify:production && git diff --check"
   },
   "dependencies": {
+    "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
     "next": "16.4.6",
     "postgres": "4.1.1",
