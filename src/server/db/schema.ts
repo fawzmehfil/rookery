@@ -1,7 +1,7 @@
 import type { VariantDefinition } from "@rookery/rules";
 import { sql } from "drizzle-orm";
 import {
-  check, foreignKey, index, integer, jsonb, pgTable, timestamp, unique, uuid, varchar,
+  boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid, varchar,
 } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow();
@@ -63,3 +63,69 @@ export const drafts = pgTable("drafts", {
   check("drafts_positive_revision", sql`${t.revision} > 0`),
   check("drafts_variant_object", sql`jsonb_typeof(${t.variant}) = 'object'`),
 ]);
+
+// Maps one verified provider identity (issuer plus subject, such as GitHub and
+// its numeric account ID) to exactly one internal app user. The primary key
+// makes retried and concurrent first sign-ins reuse the same app user.
+export const appUserIdentities = pgTable("app_user_identities", {
+  issuer: varchar("issuer", { length: 64 }).notNull(),
+  subject: varchar("subject", { length: 255 }).notNull(),
+  appUserId: uuid("app_user_id").notNull().references(() => appUsers.id),
+  createdAt: createdAt(),
+}, (t) => [
+  primaryKey({ name: "app_user_identities_pk", columns: [t.issuer, t.subject] }),
+  index("app_user_identities_app_user_idx").on(t.appUserId),
+]);
+
+// Better Auth session storage. These tables are private to the auth
+// integration. Feature code uses the Principal from src/server/auth instead.
+const authTimestamp = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+export const authUsers = pgTable("auth_users", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique("auth_users_email_unique"),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: authTimestamp("created_at").notNull().defaultNow(),
+  updatedAt: authTimestamp("updated_at").notNull().defaultNow(),
+});
+
+export const authSessions = pgTable("auth_sessions", {
+  id: text("id").primaryKey(),
+  expiresAt: authTimestamp("expires_at").notNull(),
+  token: text("token").notNull().unique("auth_sessions_token_unique"),
+  createdAt: authTimestamp("created_at").notNull().defaultNow(),
+  updatedAt: authTimestamp("updated_at").notNull().defaultNow(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  userId: text("user_id").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+}, (t) => [index("auth_sessions_user_idx").on(t.userId)]);
+
+export const authAccounts = pgTable("auth_accounts", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  userId: text("user_id").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: authTimestamp("access_token_expires_at"),
+  refreshTokenExpiresAt: authTimestamp("refresh_token_expires_at"),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: authTimestamp("created_at").notNull().defaultNow(),
+  updatedAt: authTimestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  unique("auth_accounts_provider_account_unique").on(t.providerId, t.accountId),
+  index("auth_accounts_user_idx").on(t.userId),
+]);
+
+export const authVerifications = pgTable("auth_verifications", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: authTimestamp("expires_at").notNull(),
+  createdAt: authTimestamp("created_at").notNull().defaultNow(),
+  updatedAt: authTimestamp("updated_at").notNull().defaultNow(),
+}, (t) => [index("auth_verifications_identifier_idx").on(t.identifier)]);
