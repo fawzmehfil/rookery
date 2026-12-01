@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountMenu } from "./account-menu";
 
@@ -6,7 +6,10 @@ function respond(body: unknown, ok = true) {
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok, json: async () => body })));
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("AccountMenu", () => {
   it("offers sign-in that returns to the current page", async () => {
@@ -18,10 +21,11 @@ describe("AccountMenu", () => {
   });
 
   it("tells the user when sign-in failed", async () => {
-    window.history.pushState({}, "", "/?account=sign-in-failed");
+    window.history.pushState({}, "", "/?account=sign-in-failed&error=cancelled");
     respond({ status: "signed-out" });
     render(<AccountMenu />);
     expect((await screen.findByRole("alert")).textContent).toBe("Sign-in didn't work. Try again.");
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/api/account/sign-in?returnTo=%2F");
   });
 
   it("shows the display name and a sign-out form when signed in", async () => {

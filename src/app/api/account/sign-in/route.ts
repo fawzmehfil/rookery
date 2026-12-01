@@ -1,6 +1,13 @@
 import { getAuth } from "@/server/auth/provider";
 import { safeReturnPath } from "@/server/auth/return-path";
 
+function returnHome(status: "unavailable" | "sign-in-failed") {
+  return new Response(null, {
+    status: 303,
+    headers: { Location: `/?account=${status}`, "Cache-Control": "private, no-store" },
+  });
+}
+
 /**
  * Starts GitHub sign-in. Link here with ?returnTo=/some/internal/path to come
  * back to that page afterwards. Unsafe return paths fall back to "/".
@@ -9,7 +16,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const returnTo = safeReturnPath(url.searchParams.get("returnTo"));
   const auth = getAuth();
-  if (!auth) return Response.redirect(new URL("/?account=unavailable", url), 303);
+  if (!auth) return returnHome("unavailable");
 
   try {
     const started = await auth.api.signInSocial({
@@ -27,6 +34,6 @@ export async function GET(request: Request) {
     for (const cookie of started.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
     return new Response(null, { status: 303, headers });
   } catch {
-    return Response.redirect(new URL("/?account=sign-in-failed", url), 303);
+    return returnHome("sign-in-failed");
   }
 }

@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const [user] = await getDatabase().select({ displayName: appUsers.displayName })
       .from(appUsers).where(eq(appUsers.id, lookup.principal.userId)).limit(1);
     return Response.json(
-      { status: "signed-in", userId: lookup.principal.userId, displayName: user?.displayName ?? "Rookery creator" },
+      { status: "signed-in", displayName: user?.displayName ?? "Rookery creator" },
       { headers: privateHeaders },
     );
   } catch {

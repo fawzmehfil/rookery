@@ -786,6 +786,19 @@ footer > span:last-child {
     font-size: 1rem;
   }
 
+  .header-actions {
+    gap: 0.65rem;
+  }
+
+  .header-account {
+    max-width: min(62vw, 280px);
+    overflow-wrap: anywhere;
+  }
+
+  .header-account button {
+    flex-shrink: 0;
+  }
+
   .hero {
     min-height: auto;
     padding: 3.5rem 0 4.5rem;

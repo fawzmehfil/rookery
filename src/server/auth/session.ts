@@ -1,3 +1,5 @@
+import "server-only";
+
 import type { HostedFailure, Principal } from "@/features/hosted-variants/contracts";
 import { principalSchema } from "@/features/hosted-variants/contracts";
 
@@ -27,6 +29,7 @@ let resolver: SessionResolver = providerResolver;
 
 /** Test seam: replace the resolver, or pass undefined to restore the provider. */
 export function setSessionResolver(next: SessionResolver | undefined): void {
+  if (process.env.NODE_ENV !== "test") throw new Error("Session overrides are only available in tests.");
   resolver = next ?? providerResolver;
 }
 

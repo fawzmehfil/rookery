@@ -38,7 +38,7 @@ export async function GET(request: Request) {
 
 Tests can swap the provider with `setSessionResolver(async () => ({ userId }))`
 or `async () => null`, and restore it with `setSessionResolver(undefined)`.
-This test seam is only for tests; nothing in the app calls it.
+The server rejects resolver overrides outside the test environment.
 
 ## Account mapping
 
@@ -59,14 +59,14 @@ adds tables.
 | Route | Purpose |
 | --- | --- |
 | `GET /api/account/sign-in?returnTo=/path` | Starts GitHub sign-in, then returns to `returnTo`. Anything other than a same-site path falls back to `/`. |
-| `POST /api/account/sign-out` | Form post with optional `returnTo`. Rejected unless the `Origin` header is this site. |
+| `POST /api/account/sign-out` | Form post with optional `returnTo`. Checks against `BETTER_AUTH_URL` and confirms server-side revocation before redirecting. An unavailable session store returns 503. |
 | `GET /api/account/me` | `{ status }` plus `displayName` when signed in. Used by the header. |
-| `/api/auth/*` | Better Auth endpoints. GitHub's callback is `/api/auth/callback/github`. |
+| `GET /api/auth/callback/github` | The GitHub OAuth callback. Other SDK endpoints are internal. |
 
 If sign-in cannot start, or GitHub returns an error, the user lands on
 `/?account=sign-in-failed` (or `/?account=unavailable` when auth is not
-configured). Sessions last 7 days and their expiry is refreshed at most once a day.
-Cookies are HttpOnly and SameSite=Lax.
+configured). Sessions expire seven days after sign-in. Cookies are HttpOnly
+and SameSite=Lax, and use the Secure flag on HTTPS.
 
 ## Local setup
 
@@ -76,7 +76,8 @@ Cookies are HttpOnly and SameSite=Lax.
 2. Start the database and migrate it as in [database foundation](database-foundation.md).
 3. Create `.env.local` (git-ignored) with `DATABASE_URL`,
    `BETTER_AUTH_URL=http://localhost:3000`, a random `BETTER_AUTH_SECRET`
-   (`openssl rand -hex 32`), `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+   (`openssl rand -hex 32`), `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and
+   `ROOKERY_SIGNUP_ALLOWLIST` with your verified GitHub email address.
 4. `npm run dev`, then use **Sign in** in the home page header.
 
 ## Preview and test environments
@@ -84,9 +85,9 @@ Cookies are HttpOnly and SameSite=Lax.
 - Each environment gets its own GitHub OAuth app, `BETTER_AUTH_SECRET` and
   database. A preview's callback is `https://<preview-host>/api/auth/callback/github`,
   and `BETTER_AUTH_URL` must equal that origin.
-- Set `ROOKERY_SIGNUP_ALLOWLIST` on previews so only invited emails can create
-  accounts until the release gate approves open registration. Existing
-  accounts can still sign in.
+- Set `ROOKERY_SIGNUP_ALLOWLIST` to invite verified GitHub emails. Empty
+  or unset lists close new registrations. Existing linked users with a
+  verified GitHub email can still sign in. Provider account linking is disabled.
 - Store all values in the deployment secret store. None use the
   `NEXT_PUBLIC_` prefix, so they never reach the browser.
 - Automated tests use `setSessionResolver` and fixture IDs, not real GitHub accounts.
@@ -98,9 +99,9 @@ Cookies are HttpOnly and SameSite=Lax.
 - `ROOKERY_DB_TEST_URL=… npm run db:smoke`: concurrent first sign-in reuses one
   app user, separate identities get separate users, and a Better Auth user maps
   through its linked GitHub account.
-- Manual run with test credentials and seeded sessions: a valid session cookie
-  returns the same `userId` on refresh. Expired and forged cookies are signed
+- Manual run with test credentials and seeded sessions: a valid session
+  resolves to the same internal app user on refresh. Expired and invalid sessions are signed
   out. Sign-out clears cookies and the next lookup is signed out. A cross-site
   sign-out post returns 400. `returnTo=//evil.com` falls back to `/`. With no
-  auth configured, `/api/account/me` reports unavailable, `/api/auth/*`
+  auth configured, `/api/account/me` reports unavailable, the callback
   returns 503, and `/` and `/editor` still load.

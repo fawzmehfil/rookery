@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { failureResponse, getOptionalPrincipal, requirePrincipal, setSessionResolver } from "./session";
+
+vi.mock("server-only", () => ({}));
 
 const userId = "8f6d3f4e-2f5a-4d7b-9c1e-0a1b2c3d4e5f";
 const headers = new Headers();

@@ -13,6 +13,6 @@ export function safeReturnPath(raw: string | null | undefined, fallback = "/"): 
   } catch {
     return fallback;
   }
-  if (url.origin !== "https://rookery.invalid") return fallback;
+  if (url.origin !== "https://rookery.invalid" || url.pathname.startsWith("//")) return fallback;
   return `${url.pathname}${url.search}${url.hash}`;
 }

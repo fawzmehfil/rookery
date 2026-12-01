@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { safeReturnPath } from "./return-path";
 
 describe("safeReturnPath", () => {
+  it("rechecks the path after URL normalization", () => {
+    expect(safeReturnPath("/nested/..//library")).toBe("/");
+    expect(safeReturnPath("/nested/../library")).toBe("/library");
+  });
+
   it("keeps internal paths with query and hash", () => {
     expect(safeReturnPath("/variants/a/versions/b?tab=play#top")).toBe("/variants/a/versions/b?tab=play#top");
     expect(safeReturnPath("/editor")).toBe("/editor");

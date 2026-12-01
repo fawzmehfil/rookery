@@ -1,29 +1,47 @@
-import { getAuth } from "@/server/auth/provider";
+import { configuredAuthOrigin, getAuth } from "@/server/auth/provider";
 import { safeReturnPath } from "@/server/auth/return-path";
+import { failureResponse } from "@/server/auth/session";
+
+function unavailable() {
+  return failureResponse({
+    ok: false,
+    error: { code: "UNAVAILABLE", message: "Sign-out could not be confirmed. Please try again." },
+  });
+}
 
 /** Signs out. POST only, from a same-origin form, so other sites can't trigger it. */
 export async function POST(request: Request) {
-  const url = new URL(request.url);
+  const authOrigin = configuredAuthOrigin();
+  if (!authOrigin) return unavailable();
   const origin = request.headers.get("origin");
-  const allowed = new Set([url.origin, process.env.BETTER_AUTH_URL && new URL(process.env.BETTER_AUTH_URL).origin]);
-  if (!origin || !allowed.has(origin)) {
-    return Response.json(
-      { ok: false, error: { code: "INVALID_INPUT", message: "Sign-out must come from this site." } },
-      { status: 400, headers: { "Cache-Control": "private, no-store" } },
-    );
+  if (origin !== authOrigin) {
+    return failureResponse({
+      ok: false, error: { code: "INVALID_INPUT", message: "Sign-out must come from this site." },
+    });
   }
 
   const form = await request.formData().catch(() => null);
   const returnTo = safeReturnPath(form?.get("returnTo")?.toString());
-  const headers = new Headers({ Location: new URL(returnTo, url).toString(), "Cache-Control": "private, no-store" });
+  const headers = new Headers({ Location: new URL(returnTo, authOrigin).href, "Cache-Control": "private, no-store" });
   const auth = getAuth();
-  if (auth) {
-    try {
-      const signedOut = await auth.api.signOut({ headers: request.headers, asResponse: true });
-      for (const cookie of signedOut.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
-    } catch {
-      // Already signed out or session store unavailable: still leave the page.
+  if (!auth) return unavailable();
+  try {
+    // The SDK's signOut clears the cookie even if deletion fails. Revoke a
+    // verified active session first so a successful response confirms revocation.
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (session) {
+      const revoked = await auth.api.revokeSession({
+        headers: request.headers, body: { token: session.session.token }, returnHeaders: true,
+      });
+      if (!revoked.response.status) return unavailable();
+      for (const cookie of revoked.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
+    } else {
+      const cleared = await auth.api.signOut({ headers: request.headers, asResponse: true });
+      if (!cleared.ok) return unavailable();
+      for (const cookie of cleared.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
     }
+  } catch {
+    return unavailable();
   }
   return new Response(null, { status: 303, headers });
 }

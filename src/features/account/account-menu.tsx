@@ -25,10 +25,12 @@ export function AccountMenu({ className }: { className?: string }) {
   }, []);
 
   // Only reached after the client fetch resolves, so window is available.
-  const returnTo = account.status === "loading" ? "/" : `${window.location.pathname}${window.location.search}`;
-
-  const failed = account.status !== "loading"
-    && new URLSearchParams(window.location.search).get("account") === "sign-in-failed";
+  const location = account.status === "loading" ? null : new URL(window.location.href);
+  const failed = location?.searchParams.get("account") === "sign-in-failed";
+  if (failed && location) {
+    for (const key of ["account", "error", "error_description"]) location.searchParams.delete(key);
+  }
+  const returnTo = location ? `${location.pathname}${location.search}${location.hash}` : "/";
 
   if (account.status === "signed-out") {
     return (
