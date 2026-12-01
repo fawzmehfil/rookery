@@ -126,6 +126,11 @@ nav a,
   font-weight: 800;
 }
 
+.header-account [role="alert"] {
+  color: #c2410c;
+  font-weight: 700;
+}
+
 .header-account button {
   padding: 0;
   border: 0;

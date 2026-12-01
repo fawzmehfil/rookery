@@ -17,6 +17,13 @@ describe("AccountMenu", () => {
     expect(link.getAttribute("href")).toBe("/api/account/sign-in?returnTo=%2Fvariants%2Fa%2Fversions%2Fb%3Ftab%3Dplay");
   });
 
+  it("tells the user when sign-in failed", async () => {
+    window.history.pushState({}, "", "/?account=sign-in-failed");
+    respond({ status: "signed-out" });
+    render(<AccountMenu />);
+    expect((await screen.findByRole("alert")).textContent).toBe("Sign-in didn't work. Try again.");
+  });
+
   it("shows the display name and a sign-out form when signed in", async () => {
     window.history.pushState({}, "", "/");
     respond({ status: "signed-in", displayName: "Ada" });

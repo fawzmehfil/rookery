@@ -27,11 +27,15 @@ export function AccountMenu({ className }: { className?: string }) {
   // Only reached after the client fetch resolves, so window is available.
   const returnTo = account.status === "loading" ? "/" : `${window.location.pathname}${window.location.search}`;
 
+  const failed = account.status !== "loading"
+    && new URLSearchParams(window.location.search).get("account") === "sign-in-failed";
+
   if (account.status === "signed-out") {
     return (
-      <a className={className} href={`/api/account/sign-in?returnTo=${encodeURIComponent(returnTo)}`}>
-        Sign in
-      </a>
+      <span className={className}>
+        {failed && <span role="alert">Sign-in didn&apos;t work. Try again.</span>}
+        <a href={`/api/account/sign-in?returnTo=${encodeURIComponent(returnTo)}`}>Sign in</a>
+      </span>
     );
   }
   if (account.status === "signed-in") {
