@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createDraftSchema, ENGINE_COMPATIBILITY_VERSION, type HostedDraft, type Principal,
 } from "../../src/features/hosted-variants/contracts";
-import { createDraftRepository } from "../../src/server/db/draft-repository";
+import { createDraftRepository, MAX_DRAFT_REVISION } from "../../src/server/db/draft-repository";
 import * as schema from "../../src/server/db/schema";
 
 vi.mock("server-only", () => ({}));
@@ -199,6 +199,16 @@ describe("revision conditions", () => {
     if (!semantic.ok) expect(semantic.error.issues?.every(({ path }) => path[0] === "variant")).toBe(true);
 
     expect(await repository.read(alice, draft.id)).toEqual(latest);
+  });
+
+  it("refuses to advance past the largest storable revision without changing the draft", async () => {
+    const draft = await createOwned(alice);
+    await database.update(drafts).set({ revision: MAX_DRAFT_REVISION }).where(eq(drafts.id, draft.id));
+    expect(await repository.update(alice, draft.id, { expectedRevision: MAX_DRAFT_REVISION, title: "Overflow" }))
+      .toMatchObject({ ok: false, error: { code: "UNAVAILABLE" } });
+    expect(await repository.read(alice, draft.id))
+      .toMatchObject({ ok: true, data: { title: draft.title, revision: MAX_DRAFT_REVISION } });
+    expect(await repository.delete(alice, draft.id, { expectedRevision: MAX_DRAFT_REVISION })).toMatchObject({ ok: true });
   });
 });
 
