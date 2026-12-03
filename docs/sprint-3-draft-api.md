@@ -319,4 +319,3 @@ IDs in the screenshots are disposable local records.
   reuse `src/server/http/`.
 - `parseInput` duplicates the fake client's private `parsed()` helper; the fake
   could reuse it later.
-
