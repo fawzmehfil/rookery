@@ -11,6 +11,7 @@ Success uses `{ "ok": true, "data": ... }`. Failure uses
 `{ "ok": false, "error": { "code": "...", "message": "...", "issues": [...] } }`.
 Validate route IDs with `recordIdSchema`, public route pairs with
 `versionReferenceSchema`, and inputs and responses with the named schemas.
+Send draft write bodies with `Content-Type: application/json`.
 
 | Operation | Request | Input | Success data and status |
 | --- | --- | --- | --- |
