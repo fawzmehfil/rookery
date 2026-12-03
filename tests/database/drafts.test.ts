@@ -71,13 +71,14 @@ describe("draft lifecycle", () => {
       await otherConnection.end();
     }
 
-    const renamed = await repository.update(alice, created.id, { expectedRevision: 1, title: "Renamed" });
-    expect(renamed).toMatchObject({ ok: true, data: { title: "Renamed", revision: 2, variant: expectedVariant } });
+    const newTitle = "Renamed ♜ 🚀";
+    const renamed = await repository.update(alice, created.id, { expectedRevision: 1, title: newTitle });
+    expect(renamed).toMatchObject({ ok: true, data: { title: newTitle, revision: 2, variant: expectedVariant } });
 
     // Saving keeps the schema version and the authored array order.
     const reordered = { ...expectedVariant, setup: [...expectedVariant.setup].reverse() };
     const saved = await repository.update(alice, created.id, { expectedRevision: 2, variant: reordered });
-    expect(saved).toMatchObject({ ok: true, data: { title: "Renamed", revision: 3 } });
+    expect(saved).toMatchObject({ ok: true, data: { title: newTitle, revision: 3 } });
     if (!saved.ok) return;
     expect(saved.data.variant).toEqual(reordered);
     expect(saved.data.variant.setup.map(({ id }) => id)).toEqual(reordered.setup.map(({ id }) => id));
@@ -199,6 +200,34 @@ describe("revision conditions", () => {
     if (!semantic.ok) expect(semantic.error.issues?.every(({ path }) => path[0] === "variant")).toBe(true);
 
     expect(await repository.read(alice, draft.id)).toEqual(latest);
+  });
+
+  it("reports text PostgreSQL cannot store with field paths and keeps the saved draft", async () => {
+    const draft = await createOwned(alice);
+    const invalidTitle = "Title\0";
+    expect(await repository.create(alice, { title: invalidTitle, variant: draft.variant })).toMatchObject({
+      ok: false, error: { code: "INVALID_INPUT", issues: [expect.objectContaining({ path: ["title"] })] },
+    });
+    expect(await repository.update(alice, draft.id, { expectedRevision: 1, title: "Title\ud800" })).toMatchObject({
+      ok: false, error: { code: "INVALID_INPUT", issues: [expect.objectContaining({ path: ["title"] })] },
+    });
+
+    const variant = structuredClone(draft.variant);
+    variant.name = "Variant\ud800";
+    variant.players[0].name = "Player\0";
+    variant.pieceTypes[0].name = "Piece\udc00";
+    expect(await repository.update(alice, draft.id, { expectedRevision: 1, variant })).toMatchObject({
+      ok: false,
+      error: {
+        code: "INVALID_VARIANT",
+        issues: [
+          expect.objectContaining({ path: ["variant", "name"] }),
+          expect.objectContaining({ path: ["variant", "players", 0, "name"] }),
+          expect.objectContaining({ path: ["variant", "pieceTypes", 0, "name"] }),
+        ],
+      },
+    });
+    expect(await repository.read(alice, draft.id)).toEqual({ ok: true, data: draft });
   });
 
   it("refuses to advance past the largest storable revision without changing the draft", async () => {

@@ -39,8 +39,29 @@ const draftColumns = {
   remixVersionId: publishedVersions.id,
 };
 
-function invalidVariant(variant: HostedDraft["variant"]): HostedFailure | undefined {
-  const issues = variantWriteIssues(variant);
+const invalidTextMessage = "Use well-formed Unicode text without null characters.";
+
+function isStorableText(value: string): boolean {
+  return value.isWellFormed() && !value.includes("\0");
+}
+
+function invalidDraftContent({ title, variant }: {
+  title?: string;
+  variant?: HostedDraft["variant"];
+}): HostedFailure | undefined {
+  if (title !== undefined && !isStorableText(title)) {
+    return failure("INVALID_INPUT", "Invalid request.", [{ path: ["title"], message: invalidTextMessage }]);
+  }
+  if (!variant) return;
+
+  const names = [
+    { path: ["variant", "name"], value: variant.name },
+    ...variant.players.map(({ name }, index) => ({ path: ["variant", "players", index, "name"], value: name })),
+    ...variant.pieceTypes.map(({ name }, index) => ({ path: ["variant", "pieceTypes", index, "name"], value: name })),
+  ];
+  const issues = names.filter(({ value }) => !isStorableText(value))
+    .map(({ path }) => ({ path, message: invalidTextMessage }));
+  issues.push(...variantWriteIssues(variant));
   if (issues.length) return failure("INVALID_VARIANT", "Fix the variant before continuing.", issues);
 }
 
@@ -138,7 +159,7 @@ export function createDraftRepository(database: Database | (() => Database)): Dr
       return guarded("create", async (db) => {
         const input = parseInput(createDraftSchema, raw);
         if (!input.ok) return input;
-        const invalid = invalidVariant(input.data.variant);
+        const invalid = invalidDraftContent(input.data);
         if (invalid) return invalid;
         return db.transaction(async (tx) => {
           const [row] = await tx.insert(drafts)
@@ -156,10 +177,8 @@ export function createDraftRepository(database: Database | (() => Database)): Dr
         const input = parseInput(updateDraftSchema, raw);
         if (!input.ok) return input;
         const { expectedRevision, title, variant } = input.data;
-        if (variant) {
-          const invalid = invalidVariant(variant);
-          if (invalid) return invalid;
-        }
+        const invalid = invalidDraftContent(input.data);
+        if (invalid) return invalid;
         return db.transaction(async (tx) => {
           const [row] = await tx.update(drafts)
             .set({

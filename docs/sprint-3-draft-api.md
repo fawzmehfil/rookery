@@ -69,9 +69,8 @@ keep this task focused.
 | Delete | `DELETE /api/drafts/{id}` | `{ expectedRevision }` | `200` `{ id }` |
 
 Success is `{ "ok": true, "data": ... }`. Failure is
-`{ "ok": false, "error": { "code", "message", "issues"? } }`. Every response,
-including failures, has `Cache-Control: private, no-store`. Other methods return
-`405`.
+`{ "ok": false, "error": { "code", "message", "issues"? } }`. The draft
+handlers set `Cache-Control: private, no-store` on success and failure.
 
 `HostedDraft` is `{ id, title, revision, updatedAt, variant, publicationId, remixParent }`.
 `DraftSummary` omits `variant`, `publicationId` and `remixParent`, so list
@@ -88,19 +87,20 @@ Each handler processes a request in this order and stops at the first failure:
 3. **Input**
    - List: query string parsed with `listDraftsSchema`. Unknown, repeated, empty
      or malformed parameters: `400`.
-   - Create, update, delete: `readJsonBody`, then the strict contract schema.
+   - Create, update, delete: `readJsonBody` requires `Content-Type: application/json`,
+     then the strict contract schema checks the request fields.
 4. **Repository** call with the session principal.
 
 ### Errors
 
 | Status | Code | When |
 | --- | --- | --- |
-| 400 | `INVALID_INPUT` | Malformed JSON, empty or missing body, invalid UTF-8, bad ID or cursor, unknown fields (including `ownerId`, `revision`, `id`, `publicationId`), update without title or variant, mixed variant and non-variant issues |
+| 400 | `INVALID_INPUT` | Wrong content type, malformed JSON, empty or missing body, invalid UTF-8, bad ID or cursor, unknown fields (including `ownerId`, `revision`, `id`, `publicationId`), update without title or variant, mixed variant and non-variant issues, or a title with a null character or unmatched Unicode surrogate |
 | 401 | `UNAUTHENTICATED` | No valid session |
 | 404 | `NOT_FOUND` | Draft does not exist or belongs to another account. Both return the identical body. |
 | 409 | `REVISION_CONFLICT` | Owned draft whose revision differs from `expectedRevision` |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 1,048,576 bytes |
-| 422 | `INVALID_VARIANT` | Structural issues all inside `variant`, or semantic issues from the shared rules validator |
+| 422 | `INVALID_VARIANT` | Structural issues all inside `variant`, semantic issues from the shared rules validator, or a variant name, player name or piece name containing a null character or unmatched Unicode surrogate |
 | 503 | `UNAVAILABLE` | Auth unavailable, database not configured or unreachable, unexpected error, or the revision limit reached |
 
 Issue paths are rooted in the request, for example `["variant", "board", "files"]`
@@ -112,9 +112,9 @@ not block writes.
 `readJsonBody` enforces the 1 MiB limit on the bytes actually read:
 
 - A declared `Content-Length` above the limit is rejected before the body is read.
-- Otherwise the body stream is read chunk by chunk. As soon as the running total
-  passes the limit, the stream is cancelled and `413` is returned, so a chunked
-  or mis-declared body is never buffered past the limit.
+- Otherwise an `application/json` body is read chunk by chunk. If the total
+  passes the limit, the handler cancels the stream and returns `413` without
+  retaining the chunk that crossed the limit or waiting for cancellation.
 - The limit counts UTF-8 bytes, not characters.
 - An empty body, invalid UTF-8 or malformed JSON is `400`.
 

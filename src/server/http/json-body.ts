@@ -8,7 +8,7 @@ const tooLarge = (maxBytes: number) =>
 const invalid = (message: string) => failure("INVALID_INPUT", message);
 
 /**
- * Reads a JSON request body while enforcing the byte limit as bytes arrive.
+ * Reads an application/json body while enforcing the byte limit as bytes arrive.
  *
  * A declared Content-Length over the limit is rejected before reading. The
  * limit is still enforced on the bytes actually read, so chunked or
@@ -23,6 +23,10 @@ export async function readJsonBody(
     return tooLarge(maxBytes);
   }
   if (!request.body) return invalid("Send a JSON request body.");
+  // Requiring a JSON media type keeps cookie-authenticated writes out of
+  // browser form submissions and cross-origin requests that skip preflight.
+  const mediaType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (mediaType !== "application/json") return invalid("Use Content-Type: application/json.");
 
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -33,13 +37,15 @@ export async function readJsonBody(
       if (done) break;
       total += value.byteLength;
       if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
+        void reader.cancel().catch(() => undefined);
         return tooLarge(maxBytes);
       }
       chunks.push(value);
     }
   } catch {
     return invalid("The request body could not be read.");
+  } finally {
+    reader.releaseLock();
   }
   if (total === 0) return invalid("Send a JSON request body.");
 

@@ -18,14 +18,14 @@ export type DraftHandlerDependencies = {
 
 /** Turns the list query string into an object, rejecting repeated keys. */
 function queryInput(params: URLSearchParams): HostedResult<Record<string, string>> {
-  const query: Record<string, string> = {};
-  for (const key of new Set(params.keys())) {
-    if (params.getAll(key).length > 1) {
+  const query = new Map<string, string>();
+  for (const [key, value] of params) {
+    if (query.has(key)) {
       return failure("INVALID_INPUT", "Invalid request.", [{ path: [key], message: "Provide this parameter once." }]);
     }
-    query[key] = params.get(key)!;
+    query.set(key, value);
   }
-  return { ok: true, data: query };
+  return { ok: true, data: Object.fromEntries(query) };
 }
 
 async function jsonInput<T extends z.ZodType>(request: Request, schema: T): Promise<HostedResult<z.output<T>>> {

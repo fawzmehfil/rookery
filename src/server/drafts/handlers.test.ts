@@ -25,10 +25,13 @@ const repository = {
 const factory = vi.fn(() => repository as DraftRepository);
 const handlers = createDraftHandlers({ repository: factory });
 
-function request(path: string, method = "GET", body?: unknown) {
+function request(path: string, method = "GET", body?: unknown, contentType = "application/json") {
   return new Request(`${origin}${path}`, {
     method,
-    ...(body !== undefined && { body: typeof body === "string" ? body : JSON.stringify(body) }),
+    ...(body !== undefined && {
+      body: typeof body === "string" ? body : JSON.stringify(body),
+      headers: { "Content-Type": contentType },
+    }),
   });
 }
 
@@ -134,6 +137,7 @@ describe("input validation", () => {
 
   it.each([
     ["an unknown query parameter", "?owner=someone"],
+    ["an unknown special query key", "?__proto__=unexpected"],
     ["a repeated cursor", "?after=40000000-0000-4000-8000-000000000001&after=40000000-0000-4000-8000-000000000002"],
     ["a malformed cursor", "?after=nope"],
     ["an empty cursor", "?after="],
@@ -193,6 +197,12 @@ describe("input validation", () => {
 
   it("requires a JSON body to delete", async () => {
     await expectFailure(await handlers.remove(request(`/api/drafts/${id}`, "DELETE"), id), 400, "INVALID_INPUT");
+    repositoryUntouched();
+  });
+
+  it("rejects form media types before calling the authenticated create operation", async () => {
+    const create = request("/api/drafts", "POST", { title: "Draft", variant: firstFlightVariant }, "text/plain");
+    await expectFailure(await handlers.create(create), 400, "INVALID_INPUT");
     repositoryUntouched();
   });
 
