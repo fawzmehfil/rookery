@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { accountDraftsPath } from "@/features/hosted-variants/paths";
 
 type AccountState =
   | { status: "loading" | "signed-out" | "unavailable" }
@@ -44,6 +46,7 @@ export function AccountMenu({ className }: { className?: string }) {
     return (
       <form className={className} method="post" action="/api/account/sign-out">
         <span>Signed in as {account.displayName}</span>
+        <Link href={accountDraftsPath}>Account drafts</Link>
         <input type="hidden" name="returnTo" value={returnTo} />
         <button type="submit">Sign out</button>
       </form>

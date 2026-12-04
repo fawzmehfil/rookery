@@ -13,6 +13,7 @@ import { PieceAppearanceProvider, usePieceAppearance } from "@/features/piece-li
 import { DraftControls } from "@/features/draft-persistence/draft-controls";
 import type { DraftRepository } from "@/features/draft-persistence/repository";
 import { useDraftPersistence } from "@/features/draft-persistence/use-draft-persistence";
+import { CopyBrowserDraft } from "@/features/hosted-variants/copy-browser-draft";
 import styles from "@/features/draft-persistence/draft-controls.module.css";
 
 export type VariantWorkshopProps = {
@@ -71,6 +72,7 @@ function WorkshopSession({ repository }: VariantWorkshopProps) {
       onDraftChange={persistence.onDraftChange}
       onPlaytest={startPlaytest}
       draftControls={(draft) => (
+        <>
         <DraftControls
           draft={draft}
           status={persistence.status}
@@ -84,6 +86,8 @@ function WorkshopSession({ repository }: VariantWorkshopProps) {
           lastImport={persistence.lastImport}
           onUndoImport={persistence.undoImport}
         />
+        <CopyBrowserDraft draft={draft} locallySafe={persistence.status.kind === "saved" || (persistence.status.kind === "idle" && !persistence.notice)} />
+        </>
       )}
     />
   );

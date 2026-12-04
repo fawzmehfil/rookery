@@ -21,9 +21,9 @@ import styles from "./draft-controls.module.css";
 export type DraftControlsProps = {
   /** The editor's current draft, used for export. */
   draft: VariantDefinition;
-  status: SaveStatus;
+  status?: SaveStatus;
   notice: RecoveryNotice | null;
-  onReset: () => Promise<void>;
+  onReset?: () => Promise<void>;
   /** Receives an import that already passed every validation step. */
   onImport: (variant: VariantDefinition, fileName: string) => void;
   lastImport: LastImport | null;
@@ -79,9 +79,9 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
     <section className={styles.controls} aria-labelledby="draft-heading">
       <div className={styles.summary}>
         <h2 id="draft-heading">Your draft</h2>
-        <p role="status" aria-live="polite" className={status.kind === "error" || status.kind === "invalid" ? styles.attention : styles.statusText}>
+        {status && <p role="status" aria-live="polite" className={status.kind === "error" || status.kind === "invalid" ? styles.attention : styles.statusText}>
           {statusText(status)}
-        </p>
+        </p>}
       </div>
       <div className={styles.actions}>
         <button type="button" onClick={exportJson}>Export JSON</button>
@@ -89,10 +89,10 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
           {reading ? "Reading file…" : "Import JSON"}
           <input type="file" accept=".json,application/json" onChange={chooseImport} disabled={reading} />
         </label>
-        <button type="button" onClick={() => setConfirmingReset(true)}>Reset draft</button>
+        {onReset && <button type="button" onClick={() => setConfirmingReset(true)}>Reset draft</button>}
       </div>
       <p className={styles.feedback} aria-live="polite">{feedback}</p>
-      {lastImport && <ImportedNotice lastImport={lastImport} onUndo={onUndoImport} />}
+      {lastImport && <ImportedNotice lastImport={lastImport} onUndo={onUndoImport} browserDraft={!!status} />}
       {importFailure && <ImportFailureAlert failure={importFailure} onDismiss={() => setImportFailure(null)} />}
       {pendingImport && (
         <ConfirmChange
@@ -113,7 +113,7 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
       {notice?.kind === "unavailable" && (
         <p className={styles.alert} role="alert">Autosave is off: {notice.message}</p>
       )}
-      {confirmingReset && (
+      {confirmingReset && onReset && (
         <ConfirmChange
           message="Reset to First Flight? This clears the draft saved in this browser and replaces the current board, pieces, movement and objective."
           confirmLabel="Confirm reset to First Flight"
@@ -150,7 +150,7 @@ export function importSummary({ variant, source }: Pick<PendingImport, "variant"
   return `${variant.name}: ${variant.board.files} × ${variant.board.ranks} board, ${objective}, ${types} piece type${types === 1 ? "" : "s"}, ${pieces} starting piece${pieces === 1 ? "" : "s"}.${legacy}`;
 }
 
-function ImportedNotice({ lastImport, onUndo }: { lastImport: LastImport; onUndo: () => void }) {
+function ImportedNotice({ lastImport, onUndo, browserDraft }: { lastImport: LastImport; onUndo: () => void; browserDraft: boolean }) {
   const noticeRef = useRef<HTMLDivElement>(null);
 
   // The editor remounts on import, so focus the result instead of leaving it on the page body.
@@ -160,7 +160,7 @@ function ImportedNotice({ lastImport, onUndo }: { lastImport: LastImport; onUndo
 
   return (
     <div className={styles.notice} role="group" aria-label="Import result" tabIndex={-1} ref={noticeRef}>
-      <p>Imported {lastImport.name} from {lastImport.fileName}. It replaces {lastImport.previousName} and is saved in this browser.</p>
+      <p>Imported {lastImport.name} from {lastImport.fileName}. It replaces {lastImport.previousName}{browserDraft ? " and is saved in this browser." : " in the editor. Save the account draft to keep the import."}</p>
       <button type="button" onClick={onUndo}>Undo import</button>
     </div>
   );
