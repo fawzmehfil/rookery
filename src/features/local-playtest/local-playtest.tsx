@@ -33,9 +33,18 @@ import styles from "./local-playtest.module.css";
 export type LocalPlaytestProps = {
   initialSession: LocalSession;
   onReturnToEditor: () => void;
+  /** Names the way back, e.g. to the public variant page. Defaults to the editor. */
+  returnLabel?: string;
+  /** Describes where the session came from. */
+  badge?: string;
 };
 
-export function LocalPlaytest({ initialSession, onReturnToEditor }: LocalPlaytestProps) {
+export function LocalPlaytest({
+  initialSession,
+  onReturnToEditor,
+  returnLabel = "Return to editor",
+  badge = "Local playtest",
+}: LocalPlaytestProps) {
   const [session, setSession] = useState(initialSession);
   const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null);
   const [error, setError] = useState<EngineError | null>(null);
@@ -137,9 +146,9 @@ export function LocalPlaytest({ initialSession, onReturnToEditor }: LocalPlaytes
         <Link href="/" className={styles.brand} aria-label="Rookery home">
           <Image src={rookeryLogo} alt="" width={42} height={42} priority />
         </Link>
-        <span className={styles.badge}>Local playtest</span>
+        <span className={styles.badge}>{badge}</span>
         <button type="button" className={styles.secondary} onClick={onReturnToEditor}>
-          Return to editor
+          {returnLabel}
         </button>
         <button type="button" className={styles.primary} onClick={reset}>Reset position</button>
       </header>
