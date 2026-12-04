@@ -205,41 +205,43 @@ export function createVersionRepository(database: Database | (() => Database)): 
       return guarded("remix", async (db) => {
         const ref = parseInput(versionReferenceSchema, raw);
         if (!ref.ok) return ref;
-        const [source] = await db.select({
-          id: publishedVersions.id,
-          publicationId: publishedVersions.publicationId,
-          title: publishedVersions.title,
-          variant: publishedVersions.variant,
-        }).from(publishedVersions)
-          .where(and(
-            eq(publishedVersions.id, ref.data.versionId),
-            eq(publishedVersions.publicationId, ref.data.publicationId),
-          ))
-          .limit(1);
-        if (!source) return notFound();
+        // Commit only if the copied rules can be returned as a hosted draft.
+        return db.transaction(async (tx) => {
+          const [source] = await tx.select({
+            id: publishedVersions.id,
+            publicationId: publishedVersions.publicationId,
+            title: publishedVersions.title,
+            variant: publishedVersions.variant,
+          }).from(publishedVersions)
+            .where(and(
+              eq(publishedVersions.id, ref.data.versionId),
+              eq(publishedVersions.publicationId, ref.data.publicationId),
+            ))
+            .limit(1);
+          if (!source) return notFound();
 
-        // The remix is an ordinary private draft. No publication exists for it
-        // until its new owner publishes.
-        const [row] = await db.insert(drafts).values({
-          ownerId: principal.userId,
-          title: source.title,
-          variant: source.variant,
-          remixParentVersionId: source.id,
-        }).returning({
-          id: drafts.id,
-          title: drafts.title,
-          revision: drafts.revision,
-          updatedAt: isoTimestamp(drafts.updatedAt),
-          variant: drafts.variant,
+          // A remix is a private draft until its new owner publishes it.
+          const [row] = await tx.insert(drafts).values({
+            ownerId: principal.userId,
+            title: source.title,
+            variant: source.variant,
+            remixParentVersionId: source.id,
+          }).returning({
+            id: drafts.id,
+            title: drafts.title,
+            revision: drafts.revision,
+            updatedAt: isoTimestamp(drafts.updatedAt),
+            variant: drafts.variant,
+          });
+          return {
+            ok: true,
+            data: hostedDraftSchema.parse({
+              ...row,
+              publicationId: null,
+              remixParent: { publicationId: source.publicationId, versionId: source.id },
+            }),
+          };
         });
-        return {
-          ok: true,
-          data: hostedDraftSchema.parse({
-            ...row,
-            publicationId: null,
-            remixParent: { publicationId: source.publicationId, versionId: source.id },
-          }),
-        };
       });
     },
   };

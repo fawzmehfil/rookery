@@ -25,7 +25,8 @@ const connection = postgres(url, { max: 10 });
 const database = drizzle(connection, { schema });
 const draftsRepo = createDraftRepository(database);
 const versions = createVersionRepository(database);
-const handlers = createPublishingHandlers({ repository: () => versions });
+const origin = "https://rookery.example";
+const handlers = createPublishingHandlers({ repository: () => versions, trustedOrigin: () => origin });
 
 const alice: Principal = { userId: randomUUID() };
 const bob: Principal = { userId: randomUUID() };
@@ -35,7 +36,6 @@ const names = new Map([[alice, "Alice Test"], [bob, "Bob Test"], [carol, "Carol 
 const users = [...names.keys()].map(({ userId }) => userId);
 
 const notFound = { ok: false, error: { code: "NOT_FOUND", message: "Record not found." } };
-const origin = "https://rookery.example";
 
 beforeAll(async () => {
   await database.insert(appUsers).values([...names].map(([{ userId }, displayName]) => ({ id: userId, displayName })));
@@ -341,6 +341,32 @@ describe("remixing an exact version", () => {
     expect(await versions.remix(carol, { publicationId: randomUUID(), versionId: randomUUID() })).toEqual(notFound);
     expect(await database.select({ id: drafts.id }).from(drafts).where(eq(drafts.ownerId, carol.userId)))
       .toEqual(before);
+  });
+
+  it("leaves no draft when a stored snapshot cannot be returned as a hosted draft", async () => {
+    const draft = await createOwned(alice);
+    const [publication] = await database.insert(publications)
+      .values({ ownerId: alice.userId, sourceDraftId: draft.id }).returning();
+    const [version] = await database.insert(publishedVersions).values({
+      publicationId: publication.id,
+      versionNumber: 1,
+      sourceRevision: 1,
+      title: draft.title,
+      variant: { ...draft.variant, board: { ...draft.variant.board, files: 0 } },
+      schemaVersion: draft.variant.schemaVersion,
+      engineVersion: ENGINE_COMPATIBILITY_VERSION,
+      creatorDisplayName: "Alice Test",
+    }).returning({ id: publishedVersions.id });
+
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(await versions.remix(bob, { publicationId: publication.id, versionId: version.id }))
+        .toMatchObject({ ok: false, error: { code: "UNAVAILABLE" } });
+      expect(await database.select({ id: drafts.id }).from(drafts)
+        .where(eq(drafts.remixParentVersionId, version.id))).toEqual([]);
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 

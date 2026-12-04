@@ -7,11 +7,13 @@ import { requirePrincipal } from "@/server/auth/session";
 import type { VersionRepository } from "@/server/db/repositories";
 import { readJsonBody } from "@/server/http/json-body";
 import { parseInput } from "@/server/http/parse-input";
-import { failureResponse, resultResponse, successResponse, unavailable } from "@/server/http/responses";
+import { failure, failureResponse, resultResponse, successResponse, unavailable } from "@/server/http/responses";
 
 export type PublishingHandlerDependencies = {
   /** Called once per request that reaches storage. */
   repository: () => VersionRepository;
+  /** The application origin configured for cookie-authenticated browser requests. */
+  trustedOrigin: () => string | null;
 };
 
 const versionReference = (publicationId: string, versionId: string) =>
@@ -26,7 +28,7 @@ const versionReference = (publicationId: string, versionId: string) =>
  * and never consults one, so it keeps working while accounts are unavailable.
  * Every response is private and uncached.
  */
-export function createPublishingHandlers({ repository }: PublishingHandlerDependencies) {
+export function createPublishingHandlers({ repository, trustedOrigin }: PublishingHandlerDependencies) {
   async function authenticated(
     request: Request,
     work: (principal: Principal, versions: VersionRepository) => Promise<Response>,
@@ -72,6 +74,12 @@ export function createPublishingHandlers({ repository }: PublishingHandlerDepend
     /** POST /api/variants/{publicationId}/versions/{versionId}/remix. Path only. */
     remix(request: Request, publicationId: string, versionId: string) {
       return authenticated(request, async (principal, versions) => {
+        const origin = request.headers.get("origin");
+        const fetchSite = request.headers.get("sec-fetch-site");
+        if ((origin !== null && origin !== trustedOrigin()) ||
+          fetchSite === "cross-site" || fetchSite === "same-site") {
+          return failureResponse(failure("INVALID_INPUT", "Remix requests must come from this site."));
+        }
         const ref = versionReference(publicationId, versionId);
         if (!ref.ok) return failureResponse(ref);
         return resultResponse(await versions.remix(principal, ref.data), 201);

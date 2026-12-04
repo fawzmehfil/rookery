@@ -24,7 +24,7 @@ const repository = {
   remix: vi.fn<VersionRepository["remix"]>(),
 };
 const factory = vi.fn(() => repository as VersionRepository);
-const handlers = createPublishingHandlers({ repository: factory });
+const handlers = createPublishingHandlers({ repository: factory, trustedOrigin: () => origin });
 
 function request(path: string, method = "GET", body?: unknown, contentType = "application/json") {
   return new Request(`${origin}${path}`, {
@@ -191,6 +191,25 @@ describe("remix", () => {
     const response = await privateOperations.remix();
     expect(response.status).toBe(201);
     expect(hostedResponses.draft.parse(await response.json())).toEqual({ ok: true, data: remixDraft });
+  });
+
+  it("accepts a same-origin browser request without a body", async () => {
+    const sent = new Request(`${origin}${versionPath}/remix`, {
+      method: "POST",
+      headers: { Origin: origin, "Sec-Fetch-Site": "same-origin" },
+    });
+    expect((await handlers.remix(sent, publicationId, versionId)).status).toBe(201);
+  });
+
+  it.each<HeadersInit>([
+    { Origin: "https://other.rookery.example", "Sec-Fetch-Site": "same-site" },
+    { Origin: "https://elsewhere.example" },
+    { Origin: "null" },
+    { "Sec-Fetch-Site": "cross-site" },
+  ])("rejects a foreign browser request before creating a draft", async (headers) => {
+    const sent = new Request(`${origin}${versionPath}/remix`, { method: "POST", headers });
+    await expectFailure(await handlers.remix(sent, publicationId, versionId), 400, "INVALID_INPUT");
+    repositoryUntouched();
   });
 
   it("rejects malformed IDs with 400", async () => {

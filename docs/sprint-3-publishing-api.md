@@ -12,7 +12,7 @@ gallery, moderation, engine mechanics and multiplayer are out of scope.
 
 ## Files
 
-All files are new. The structure mirrors the S3-04 draft API.
+The structure mirrors the S3-04 draft API.
 
 | File | Purpose |
 | --- | --- |
@@ -44,7 +44,7 @@ working while accounts are unavailable.
 
 | Status | Code | When |
 | --- | --- | --- |
-| 400 | `INVALID_INPUT` | Malformed route ID, body or `expectedRevision`, wrong content type, unknown fields |
+| 400 | `INVALID_INPUT` | Malformed route ID, body or `expectedRevision`, wrong content type, unknown fields, or a browser remix request from another origin |
 | 401 | `UNAUTHENTICATED` | Publish or remix without a session |
 | 404 | `NOT_FOUND` | Draft missing or owned by another account; version missing; publication and version IDs that do not belong together. All return the identical body. |
 | 409 | `REVISION_CONFLICT` | `expectedRevision` was never published and is not the draft's current revision |
@@ -89,11 +89,14 @@ ID, email, source draft or source revision.
 
 ### Remix
 
-Requires a session. Looks the version up by both IDs (`404` otherwise) and
+Requires a session. Browser requests come from the configured application origin
+and need no JSON body. Looks the version up by both IDs (`404` otherwise) and
 inserts a new private draft owned by the session principal, at revision 1, with
 the source title and rules unchanged and `remixParentVersionId` set to that
 exact version. No publication is created until the remixer publishes. The rules
-are copied as published, not revalidated; the remixer's own publish revalidates.
+are copied as published. The insert and draft response validation share a
+transaction, so an unreadable snapshot cannot leave a draft behind. The
+remixer's own publish runs semantic validation again.
 A creator can remix their own version.
 
 ## Design decisions
@@ -172,6 +175,7 @@ ROOKERY_DB_TEST_URL="$DATABASE_URL" npm run db:smoke
 | Remix | A private draft for the remixer at revision 1 with the source title, rules and exact parent; invisible to the original owner; no publication; the original version unchanged |
 | Lineage | After the original publishes version 2, the remix still points at version 1; the remix's own publication names Alice's exact version and label; a remix of that remix points at Bob's version |
 | Missing remix source | `404` for mismatched and unknown pairs, with no draft created |
+| Unreadable remix source | `503` for an incompatible stored snapshot, with the draft insert rolled back |
 | HTTP mutations | Publish `201` then `200` with identical bodies, non-owner `404`, guest remix `401` with nothing created, signed-in remix `201` |
 
 Each publishing behavior was checked by temporarily breaking it and confirming
@@ -188,10 +192,6 @@ These are outside this task's files and are left unchanged:
 - `src/server/db/draft-repository.ts`: its `Database` type, error-code helper
   and ISO timestamp SQL are private, so `version-repository.ts` repeats them.
   Exporting them from a shared module would remove the duplication.
-- Remix is a body-less `POST`, so unlike publish it does not get the JSON
-  content-type check that keeps cookie-authenticated writes away from plain
-  form posts. It only creates a private draft for the signed-in caller; whether
-  to require a JSON body is a contract question for S3-08.
 
 ## Limitations
 

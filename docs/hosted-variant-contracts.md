@@ -12,6 +12,8 @@ Success uses `{ "ok": true, "data": ... }`. Failure uses
 Validate route IDs with `recordIdSchema`, public route pairs with
 `versionReferenceSchema`, and inputs and responses with the named schemas.
 Send draft write bodies with `Content-Type: application/json`.
+Send browser remix requests from the application's own origin. The remix route
+accepts an empty request body.
 
 | Operation | Request | Input | Success data and status |
 | --- | --- | --- | --- |

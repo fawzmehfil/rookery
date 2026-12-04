@@ -1,5 +1,6 @@
 import "server-only";
 
+import { configuredAuthOrigin } from "@/server/auth/provider";
 import { getDatabase } from "@/server/db/client";
 import { createVersionRepository } from "@/server/db/version-repository";
 import { createPublishingHandlers } from "./handlers";
@@ -11,4 +12,5 @@ import { createPublishingHandlers } from "./handlers";
  */
 export const publishingRoutes = createPublishingHandlers({
   repository: () => createVersionRepository(getDatabase),
+  trustedOrigin: configuredAuthOrigin,
 });
