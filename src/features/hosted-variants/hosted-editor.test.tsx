@@ -192,8 +192,23 @@ it("opens a remixed draft by ID and shows the exact source reference", async () 
   const remix = await client.remixVersion(source);
   if (!remix.ok) throw new Error(remix.error.message);
   render(<AccountEditor id={remix.data.id} client={client} />);
-  expect((await screen.findByRole("link", { name: "the original public version" })).getAttribute("href")).toBe(publicVersionPath(source));
+  const link = await screen.findByRole("link", { name: "First Flight, version 1 by Alice" });
+  expect(link.getAttribute("href")).toBe(publicVersionPath(source));
+  expect(link.closest("p")?.textContent).toBe("Remixed from First Flight, version 1 by Alice.");
   expect(screen.getByRole("group", { name: "Variant editor board" })).toBeTruthy();
+});
+
+it("keeps the exact source link on a remixed draft when the public version cannot be read", async () => {
+  const client = createHostedVariantFake().as(exampleGuestCreator);
+  const source = referenceOf(exampleVersions[0]);
+  const remix = await client.remixVersion(source);
+  if (!remix.ok) throw new Error(remix.error.message);
+  const readPublishedVersion = vi.fn<typeof client.readPublishedVersion>()
+    .mockResolvedValue({ ok: false, error: { code: "UNAVAILABLE", message: "Unavailable." } });
+  render(<AccountEditor id={remix.data.id} client={{ ...client, readPublishedVersion }} />);
+  expect((await screen.findByRole("link", { name: "the original public version" })).getAttribute("href")).toBe(publicVersionPath(source));
+  expect(readPublishedVersion).toHaveBeenCalledWith(source);
+  expect(screen.getByRole("textbox", { name: "Account draft title" })).toBeTruthy();
 });
 
 it("copies the exact valid browser draft and offers the new ID without changing the local object", async () => {

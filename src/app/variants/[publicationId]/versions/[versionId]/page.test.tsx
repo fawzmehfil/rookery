@@ -6,6 +6,7 @@ import { publicVersionPath } from "@/features/hosted-variants/contracts";
 import { examplePublishedRemix, referenceOf } from "@/features/hosted-variants/fixtures";
 import { PublicVersionUnavailable } from "@/features/public-variant/public-shell";
 import { PublicVariant } from "@/features/public-variant/public-variant";
+import { RemixAction } from "@/features/public-variant/remix-action";
 import type { PublicVersionLoad } from "@/server/publishing/public-version-page";
 import PublicVersionPage, { generateMetadata } from "./page";
 
@@ -20,14 +21,18 @@ const notFoundError = expect.objectContaining({ digest: expect.stringMatching(/N
 beforeEach(() => load.mockReset());
 
 describe("public version route", () => {
-  it("renders the public view with only the loaded version", async () => {
+  it("renders the public view and remix action with only the loaded version", async () => {
     load.mockResolvedValue({ status: "found", version: examplePublishedRemix });
 
-    const element = await PublicVersionPage(props) as ReactElement<{ version: unknown }>;
+    const element = await PublicVersionPage(props) as ReactElement<{ version: unknown; actions: ReactElement }>;
 
     expect(load).toHaveBeenCalledWith(ref.publicationId, ref.versionId);
     expect(element.type).toBe(PublicVariant);
-    expect(element.props).toEqual({ version: examplePublishedRemix });
+    expect(Object.keys(element.props).sort()).toEqual(["actions", "version"]);
+    expect(element.props.version).toEqual(examplePublishedRemix);
+    // The remix action receives the same exact version and nothing else.
+    expect(element.props.actions.type).toBe(RemixAction);
+    expect(element.props.actions.props).toEqual({ version: examplePublishedRemix });
   });
 
   it("answers a real 404 for missing, mismatched or malformed links", async () => {
