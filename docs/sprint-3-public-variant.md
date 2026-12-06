@@ -94,19 +94,21 @@ npm run test:e2e
 ```
 
 The published-version browser flow needs a migrated database (see
-[database foundation](database-foundation.md)). With `DATABASE_URL` set, the
-suite seeds two test accounts, Alice's versions 1 and 2, and Bob's published
+[database foundation](database-foundation.md)). Set `DATABASE_URL` and
+`ROOKERY_DB_TEST_URL` to the same disposable database. The suite seeds two
+test accounts, Alice's versions 1 and 2, and Bob's published
 remix of version 1, then removes them afterwards:
 
 ```sh
 docker compose --profile database up --wait postgres
 export DATABASE_URL=postgres://rookery:rookery_local@127.0.0.1:54329/rookery
+export ROOKERY_DB_TEST_URL="$DATABASE_URL"
 npm run db:migrate
 npm run build
 npm run test:e2e -- e2e/public-variant.spec.ts
 ```
 
-Without `DATABASE_URL`, as in CI, the flow is skipped and the 404 and
+Without database configuration, as in CI, the seeded flow is skipped and the 404 and
 unavailable states run instead. The seed inserts the rows a publish and remix
 leave behind with the shared Drizzle schema, because the repository's
 server-only modules cannot load in the Playwright process. Publishing and

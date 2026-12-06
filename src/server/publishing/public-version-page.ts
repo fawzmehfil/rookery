@@ -30,10 +30,14 @@ export async function loadPublicVersion(
 ): Promise<PublicVersionLoad> {
   const ref = versionReferenceSchema.safeParse(params);
   if (!ref.success) return { status: "not-found" };
+  const canonicalRef = {
+    publicationId: ref.data.publicationId.toLowerCase(),
+    versionId: ref.data.versionId.toLowerCase(),
+  };
 
   let result: HostedResult<PublishedVersion>;
   try {
-    result = await read(ref.data);
+    result = await read(canonicalRef);
   } catch {
     console.error("[public-variant] read failed unexpectedly");
     return { status: "unavailable" };
@@ -46,8 +50,8 @@ export async function loadPublicVersion(
 
   const version = publishedVersionSchema.safeParse(result.data);
   if (!version.success
-    || version.data.id !== ref.data.versionId
-    || version.data.publication.id !== ref.data.publicationId) {
+    || version.data.id !== canonicalRef.versionId
+    || version.data.publication.id !== canonicalRef.publicationId) {
     console.error("[public-variant] read returned an unexpected record");
     return { status: "unavailable" };
   }

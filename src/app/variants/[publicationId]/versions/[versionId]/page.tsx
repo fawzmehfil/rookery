@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `${version.title} · Version ${version.versionNumber}`,
     description,
-    alternates: { canonical: publicVersionPath({ publicationId, versionId }) },
+    alternates: { canonical: publicVersionPath({ publicationId: version.publication.id, versionId: version.id }) },
     openGraph: { title: version.title, description, type: "website" },
   };
 }

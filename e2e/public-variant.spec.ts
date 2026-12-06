@@ -3,7 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { DRAFT_STORAGE_KEY, showcases, square } from "./fixtures";
 import { seedPublishedVersions, type PublishedVersionSeed, type SeededVersion } from "./published-versions";
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseConfigured = Boolean(process.env.DATABASE_URL);
+const testDatabaseUrl = process.env.ROOKERY_DB_TEST_URL;
 const path = ({ publicationId, versionId }: Pick<SeededVersion, "publicationId" | "versionId">) =>
   `/variants/${publicationId}/versions/${versionId}`;
 
@@ -41,7 +42,7 @@ test.describe("public version links without published data", () => {
   });
 
   test("a valid link explains unavailable storage and offers a retry", async ({ page }) => {
-    test.skip(Boolean(databaseUrl), "Runs only when the server has no database configured.");
+    test.skip(databaseConfigured, "Runs only when the server has no database configured.");
     const clean = watchConsole(page);
     const link = `/variants/${randomUUID()}/versions/${randomUUID()}`;
     await page.goto(link);
@@ -56,10 +57,10 @@ test.describe("public version links without published data", () => {
 });
 
 test.describe("published versions for a signed-out visitor", () => {
-  test.skip(!databaseUrl, "Set DATABASE_URL to a migrated database to run the published version flow.");
+  test.skip(!testDatabaseUrl, "Set ROOKERY_DB_TEST_URL to the app's migrated disposable test database.");
 
   let seed: PublishedVersionSeed;
-  test.beforeAll(async () => { seed = await seedPublishedVersions(databaseUrl!); });
+  test.beforeAll(async () => { seed = await seedPublishedVersions(testDatabaseUrl!); });
   test.afterAll(async () => { await seed?.close(); });
 
   test("a clean browser opens a remix, sees its exact details and follows the source link", async ({ page, request }) => {
@@ -154,6 +155,18 @@ test.describe("published versions for a signed-out visitor", () => {
     await page.getByRole("button", { name: "Play this version" }).click();
     const board = page.getByRole("group", { name: "First Flight playtest board" });
     await expect(square(board, "c5")).toHaveAccessibleName(/Black Sovereign/);
+  });
+
+  test("accepts uppercase UUIDs and shares the canonical version link", async ({ page }) => {
+    const response = await page.goto(path({
+      publicationId: seed.original.publicationId.toUpperCase(),
+      versionId: seed.original.versionId.toUpperCase(),
+    }));
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(seed.original.title);
+    const canonical = path(seed.original);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", new RegExp(`${canonical}$`));
+    await expect(page.getByRole("textbox", { name: "Link to this version" })).toHaveValue(new RegExp(`${canonical}$`));
   });
 
   test("unknown and mismatched pairs answer the same 404", async ({ page }) => {

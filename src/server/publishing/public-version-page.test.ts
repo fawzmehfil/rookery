@@ -25,6 +25,19 @@ describe("loadPublicVersion", () => {
     expect(read).toHaveBeenCalledWith(ref);
   });
 
+  it("matches uppercase route IDs to PostgreSQL's canonical UUIDs", async () => {
+    const version = structuredClone(examplePublishedRemix);
+    version.id = "c0730b0c-e912-4d6c-8536-00543173739a";
+    version.publication.id = "263fd67b-6aae-4d52-a290-02d36955c4c0";
+    const ref = referenceOf(version);
+    read.mockResolvedValueOnce({ ok: true, data: version });
+
+    await expect(loadPublicVersion(read, {
+      publicationId: ref.publicationId.toUpperCase(), versionId: ref.versionId.toUpperCase(),
+    })).resolves.toEqual({ status: "found", version });
+    expect(read).toHaveBeenCalledWith(ref);
+  });
+
   it.each([
     ["a malformed publication ID", { ...ref, publicationId: "not-a-uuid" }],
     ["a malformed version ID", { ...ref, versionId: "not-a-uuid" }],
