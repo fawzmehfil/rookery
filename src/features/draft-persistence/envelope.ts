@@ -7,6 +7,7 @@ import { draftIssues, type EditorIssue } from "@/features/variant-editor/model";
 export const DRAFT_STORAGE_KEY = "rookery.editor.draft";
 export const ENVELOPE_FORMAT = "rookery.variant-draft";
 export const ENVELOPE_VERSION = 1;
+const ACCOUNT_RECOVERY_FORMAT = "rookery.account-draft-recovery";
 /** Practical import limit; far above the largest bounded variant a creator can author. */
 export const MAX_IMPORT_BYTES = 1_048_576;
 
@@ -43,8 +44,9 @@ export type DecodeResult =
   | Readonly<{
       ok: true;
       variant: VariantDefinition;
-      source: "envelope" | "legacy-variant";
+      source: "envelope" | "legacy-variant" | "account-recovery";
       savedAt: string | null;
+      accountTitle?: string;
     }>
   | Readonly<{ ok: false; code: DraftErrorCode; message: string; issues: readonly DraftIssue[] }>;
 
@@ -144,6 +146,10 @@ export type CheckedDraft =
  * `text` is its compact canonical serialization for change detection.
  */
 export function checkDraft(input: unknown): CheckedDraft {
+  return checkVariant(input, true);
+}
+
+function checkVariant(input: unknown, requirePlayable: boolean): CheckedDraft {
   const parsed = parseVariantDefinition(input);
 
   if (!parsed.ok) {
@@ -158,19 +164,21 @@ export function checkDraft(input: unknown): CheckedDraft {
     };
   }
 
-  const blocking = draftIssues(parsed.value).filter(({ severity }) => severity === "error");
-  if (blocking.length > 0) return { ok: false, issues: blocking };
+  if (requirePlayable) {
+    const blocking = draftIssues(parsed.value).filter(({ severity }) => severity === "error");
+    if (blocking.length > 0) return { ok: false, issues: blocking };
+  }
 
   return { ok: true, variant: parsed.value, text: JSON.stringify(parsed.value) };
 }
 
-function decodeVariant(input: unknown, source: "envelope" | "legacy-variant", savedAt: string | null): DecodeResult {
-  const checked = checkDraft(input);
+function decodeVariant(input: unknown, source: Extract<DecodeResult, { ok: true }>["source"], savedAt: string | null): DecodeResult {
+  const checked = checkVariant(input, source !== "account-recovery");
   return checked.ok ? { ok: true, variant: checked.variant, source, savedAt } : failure("VARIANT_INVALID", checked.issues);
 }
 
 /** Reads a selected file's text as untrusted input. Nothing is evaluated. */
-export function parseImportText(text: string, byteSize: number): DecodeResult {
+export function parseImportText(text: string, byteSize: number, allowAccountRecovery = false): DecodeResult {
   if (!Number.isFinite(byteSize) || byteSize > MAX_IMPORT_BYTES || text.length > MAX_IMPORT_BYTES) {
     return failure("IMPORT_TOO_LARGE", []);
   }
@@ -184,7 +192,24 @@ export function parseImportText(text: string, byteSize: number): DecodeResult {
     return failure("IMPORT_NOT_JSON", []);
   }
 
+  if (allowAccountRecovery && isPlainObject(raw) && raw.format === ACCOUNT_RECOVERY_FORMAT) {
+    if (raw.version !== 1) {
+      return failure("ENVELOPE_UNSUPPORTED_VERSION", [envelopeIssue(["version"], "Expected recovery file version 1.")]);
+    }
+    if (typeof raw.title !== "string" || raw.title.length > 120) {
+      return failure("ENVELOPE_MALFORMED", [envelopeIssue(["title"], "Expected an account draft title of up to 120 characters.")]);
+    }
+    // Restore working rules to the account editor. Its save and playtest gates
+    // still require valid rules, so a recovery can never write invalid data.
+    const result = decodeVariant(raw.variant, "account-recovery", null);
+    return result.ok ? { ...result, accountTitle: raw.title } : result;
+  }
   return decodeEnvelope(raw);
+}
+
+/** Preserves the working account title and rules, including edits awaiting validation. */
+export function serializeAccountRecovery(title: string, variant: VariantDefinition): string {
+  return JSON.stringify({ format: ACCOUNT_RECOVERY_FORMAT, version: 1, title, variant });
 }
 
 /** Serializes the browser-storage envelope. Assumes a canonical variant that already passed checkDraft. */

@@ -21,22 +21,23 @@ import styles from "./draft-controls.module.css";
 export type DraftControlsProps = {
   /** The editor's current draft, used for export. */
   draft: VariantDefinition;
-  status: SaveStatus;
+  status?: SaveStatus;
   notice: RecoveryNotice | null;
-  onReset: () => Promise<void>;
-  /** Receives an import that already passed every validation step. */
-  onImport: (variant: VariantDefinition, fileName: string) => void;
+  onReset?: () => Promise<void>;
+  /** Account recovery files can restore work that still needs semantic fixes. */
+  allowAccountRecovery?: boolean;
+  onImport: (variant: VariantDefinition, fileName: string, accountTitle?: string) => void;
   lastImport: LastImport | null;
   onUndoImport: () => void;
 };
 
 type ImportFailure = Readonly<{ fileName: string; code: DraftErrorCode; message: string; issues: readonly DraftIssue[] }>;
-type PendingImport = Readonly<{ fileName: string; variant: VariantDefinition; source: "envelope" | "legacy-variant" }>;
+type PendingImport = Extract<DecodeResult, { ok: true }> & { fileName: string };
 
 const MAX_LISTED_ISSUES = 10;
 
 /** Save status, export, import, reset, and recovery guidance for the local draft. */
-export function DraftControls({ draft, status, notice, onReset, onImport, lastImport, onUndoImport }: DraftControlsProps) {
+export function DraftControls({ draft, status, notice, onReset, allowAccountRecovery, onImport, lastImport, onUndoImport }: DraftControlsProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [reading, setReading] = useState(false);
@@ -66,22 +67,22 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
     setImportFailure(null);
     setPendingImport(null);
 
-    const result = await decodeFile(file, setReading);
+    const result = await decodeFile(file, setReading, allowAccountRecovery);
     if (!result.ok) {
       setImportFailure({ fileName: file.name, code: result.code, message: result.message, issues: result.issues });
       return;
     }
     // Nothing changes until the creator confirms the summary.
-    setPendingImport({ fileName: file.name, variant: result.variant, source: result.source });
+    setPendingImport({ ...result, fileName: file.name });
   }
 
   return (
     <section className={styles.controls} aria-labelledby="draft-heading">
       <div className={styles.summary}>
         <h2 id="draft-heading">Your draft</h2>
-        <p role="status" aria-live="polite" className={status.kind === "error" || status.kind === "invalid" ? styles.attention : styles.statusText}>
+        {status && <p role="status" aria-live="polite" className={status.kind === "error" || status.kind === "invalid" ? styles.attention : styles.statusText}>
           {statusText(status)}
-        </p>
+        </p>}
       </div>
       <div className={styles.actions}>
         <button type="button" onClick={exportJson}>Export JSON</button>
@@ -89,10 +90,10 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
           {reading ? "Reading file…" : "Import JSON"}
           <input type="file" accept=".json,application/json" onChange={chooseImport} disabled={reading} />
         </label>
-        <button type="button" onClick={() => setConfirmingReset(true)}>Reset draft</button>
+        {onReset && <button type="button" onClick={() => setConfirmingReset(true)}>Reset draft</button>}
       </div>
       <p className={styles.feedback} aria-live="polite">{feedback}</p>
-      {lastImport && <ImportedNotice lastImport={lastImport} onUndo={onUndoImport} />}
+      {lastImport && <ImportedNotice lastImport={lastImport} onUndo={onUndoImport} browserDraft={!!status} />}
       {importFailure && <ImportFailureAlert failure={importFailure} onDismiss={() => setImportFailure(null)} />}
       {pendingImport && (
         <ConfirmChange
@@ -103,9 +104,9 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
             setFeedback("Import cancelled. Your draft is unchanged.");
           }}
           onConfirm={() => {
-            const { variant, fileName } = pendingImport;
+            const { variant, fileName, accountTitle } = pendingImport;
             setPendingImport(null);
-            onImport(variant, fileName);
+            onImport(variant, fileName, accountTitle);
           }}
         />
       )}
@@ -113,7 +114,7 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
       {notice?.kind === "unavailable" && (
         <p className={styles.alert} role="alert">Autosave is off: {notice.message}</p>
       )}
-      {confirmingReset && (
+      {confirmingReset && onReset && (
         <ConfirmChange
           message="Reset to First Flight? This clears the draft saved in this browser and replaces the current board, pieces, movement and objective."
           confirmLabel="Confirm reset to First Flight"
@@ -129,12 +130,12 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
 }
 
 /** Reads and decodes a chosen file. Oversized files are rejected from their size without being read. */
-async function decodeFile(file: File, setReading: (reading: boolean) => void): Promise<DecodeResult> {
+async function decodeFile(file: File, setReading: (reading: boolean) => void, allowAccountRecovery?: boolean): Promise<DecodeResult> {
   if (file.size > MAX_IMPORT_BYTES) return parseImportText("", file.size);
 
   setReading(true);
   try {
-    return parseImportText(await readFileText(file), file.size);
+    return parseImportText(await readFileText(file), file.size, allowAccountRecovery);
   } catch {
     return { ok: false, code: "IMPORT_READ_FAILED", message: draftErrorMessages.IMPORT_READ_FAILED, issues: [] };
   } finally {
@@ -147,10 +148,11 @@ export function importSummary({ variant, source }: Pick<PendingImport, "variant"
   const types = variant.pieceTypes.length;
   const pieces = variant.setup.length;
   const legacy = source === "legacy-variant" ? " This is an older Rookery variant file without a draft envelope." : "";
-  return `${variant.name}: ${variant.board.files} × ${variant.board.ranks} board, ${objective}, ${types} piece type${types === 1 ? "" : "s"}, ${pieces} starting piece${pieces === 1 ? "" : "s"}.${legacy}`;
+  const recovery = source === "account-recovery" ? " This restores your account draft title and working rules." : "";
+  return `${variant.name}: ${variant.board.files} × ${variant.board.ranks} board, ${objective}, ${types} piece type${types === 1 ? "" : "s"}, ${pieces} starting piece${pieces === 1 ? "" : "s"}.${legacy}${recovery}`;
 }
 
-function ImportedNotice({ lastImport, onUndo }: { lastImport: LastImport; onUndo: () => void }) {
+function ImportedNotice({ lastImport, onUndo, browserDraft }: { lastImport: LastImport; onUndo: () => void; browserDraft: boolean }) {
   const noticeRef = useRef<HTMLDivElement>(null);
 
   // The editor remounts on import, so focus the result instead of leaving it on the page body.
@@ -160,7 +162,7 @@ function ImportedNotice({ lastImport, onUndo }: { lastImport: LastImport; onUndo
 
   return (
     <div className={styles.notice} role="group" aria-label="Import result" tabIndex={-1} ref={noticeRef}>
-      <p>Imported {lastImport.name} from {lastImport.fileName}. It replaces {lastImport.previousName} and is saved in this browser.</p>
+      <p>Imported {lastImport.name} from {lastImport.fileName}. It replaces {lastImport.previousName}{browserDraft ? " and is saved in this browser." : " in the editor. Save the account draft to keep the import."}</p>
       <button type="button" onClick={onUndo}>Undo import</button>
     </div>
   );

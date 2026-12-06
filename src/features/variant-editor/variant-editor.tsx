@@ -28,9 +28,11 @@ export type VariantEditorProps = {
   initialMessage?: string;
   /** Container-owned controls rendered below the introduction with the current draft, such as save status and export. */
   draftControls?: (draft: VariantDefinition) => ReactNode;
+  draftLabel?: string;
+  onLeave?: () => boolean;
 };
 
-export function VariantEditor({ initialVariant = firstFlightVariant, onPlaytest, onDraftChange, initialMessage, draftControls }: VariantEditorProps) {
+export function VariantEditor({ initialVariant = firstFlightVariant, onPlaytest, onDraftChange, initialMessage, draftControls, draftLabel = "Local draft", onLeave }: VariantEditorProps) {
   const [draft, setDraft] = useState<VariantDefinition>(initialVariant);
   const [selected, setSelected] = useState<Coordinate | null>(null);
   const [tool, setTool] = useState("select");
@@ -103,10 +105,10 @@ export function VariantEditor({ initialVariant = firstFlightVariant, onPlaytest,
   return <main className={styles.editor} onKeyDown={e => { if (e.key === "Escape") { setSelected(null); setMessage("Selection cleared."); } }}>
     <a href="#editor-board" className="skip-link">Skip to board</a>
     <header className={styles.header}>
-      <Link href="/" className={styles.brand} aria-label="Rookery home">
+      <Link href="/" onNavigate={event => { if (onLeave && !onLeave()) event.preventDefault(); }} className={styles.brand} aria-label="Rookery home">
         <Image src={rookeryLogo} alt="" width={42} height={42} priority />
       </Link>
-      <span className={styles.badge}>Local draft</span>
+      <span className={styles.badge}>{draftLabel}</span>
       <a href="#objective-panel">Objective settings ↓</a>
       <button className={styles.primary} disabled={blocking.length > 0} onClick={handoff}>{onPlaytest ? "Open playtest" : "Download valid draft"} <span aria-hidden="true">↗</span></button>
     </header>

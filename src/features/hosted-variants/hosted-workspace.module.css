@@ -1,0 +1,33 @@
+.page {
+  width: min(62rem, 100% - 2rem);
+  margin: 2.5rem auto;
+}
+.panel {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid #d9dfd0;
+  border-radius: 0.75rem;
+  background: #f8faf4;
+  margin-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.panel a, .page a { text-decoration: underline; text-underline-offset: 0.2em; }
+.panel :is(button, input, a):focus-visible, .page :is(button, input, a):focus-visible {
+  outline: 3px solid #457328;
+  outline-offset: 3px;
+}
+.panel button, .page button {
+  font: inherit;
+  padding: 0.55rem 0.85rem;
+  color: #23341b;
+  background: #fff;
+  border: 1px solid #a9b99d;
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+.panel button:disabled, .page button:disabled { opacity: 0.65; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem 1rem; }
+.row { list-style: none; margin: 0; padding: 1rem 0; border-block-start: 1px solid #d9dfd0; }
+.list { padding: 0; }
+.field { display: grid; gap: 0.35rem; max-width: 28rem; margin-block: 0.75rem; }
+.field input { min-width: 0; width: 100%; font: inherit; padding: 0.55rem; }
+.url { display: block; overflow-wrap: anywhere; }

@@ -33,6 +33,7 @@ import styles from "./local-playtest.module.css";
 export type LocalPlaytestProps = {
   initialSession: LocalSession;
   onReturnToEditor: () => void;
+  onLeave?: () => boolean;
   /** Names the way back, e.g. to the public variant page. Defaults to the editor. */
   returnLabel?: string;
   /** Describes where the session came from. */
@@ -42,6 +43,7 @@ export type LocalPlaytestProps = {
 export function LocalPlaytest({
   initialSession,
   onReturnToEditor,
+  onLeave,
   returnLabel = "Return to editor",
   badge = "Local playtest",
 }: LocalPlaytestProps) {
@@ -143,7 +145,7 @@ export function LocalPlaytest({
     }}>
       <a href="#playtest-board" className="skip-link">Skip to playtest board</a>
       <header className={styles.header}>
-        <Link href="/" className={styles.brand} aria-label="Rookery home">
+        <Link href="/" onNavigate={event => { if (onLeave && !onLeave()) event.preventDefault(); }} className={styles.brand} aria-label="Rookery home">
           <Image src={rookeryLogo} alt="" width={42} height={42} priority />
         </Link>
         <span className={styles.badge}>{badge}</span>
