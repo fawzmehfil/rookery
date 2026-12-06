@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { VariantDefinition } from "@rookery/rules";
 import { DraftControls } from "@/features/draft-persistence/draft-controls";
 import { downloadText } from "@/features/draft-persistence/download";
+import { serializeAccountRecovery } from "@/features/draft-persistence/envelope";
 import type { LastImport } from "@/features/draft-persistence/use-draft-persistence";
 import { LocalPlaytest } from "@/features/local-playtest/local-playtest";
 import { createLocalSession, type LocalSession } from "@/features/local-playtest/local-session";
@@ -76,7 +77,7 @@ function DraftEditor({ initial, client }: { initial: HostedDraft; client: Hosted
   const [published, setPublished] = useState<{ url: string; revision: number } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [announcement, announce] = useState("");
-  const [imported, setImported] = useState<{ info: LastImport; previous: VariantDefinition } | null>(null);
+  const [imported, setImported] = useState<{ info: LastImport; previous: VariantDefinition; previousTitle: string } | null>(null);
   const path = accountDraftPath(initial.id);
   const serializedSaved = useMemo(() => JSON.stringify(saved.variant), [saved.variant]);
   const current = useMemo(() => createDraftSchema.safeParse({ title, variant: draft }), [title, draft]);
@@ -211,6 +212,7 @@ function DraftEditor({ initial, client }: { initial: HostedDraft; client: Hosted
               <label className={styles.field}>Account draft title<input value={title} maxLength={120} onChange={event => {
                 setTitle(event.target.value);
                 setConfirmation(null);
+                setImported(null);
               }} /></label>
               {initial.remixParent && <p>Remixed from <Link href={publicVersionPath(initial.remixParent)} target="_blank">the original public version</Link>.</p>}
               <p role="status">{pending === "save" ? "Saving account draft…" :
@@ -236,7 +238,7 @@ function DraftEditor({ initial, client }: { initial: HostedDraft; client: Hosted
                 </>
               )}
               {(!acknowledged || conflict) && (
-                <button type="button" onClick={() => downloadText("rookery-unsaved-edits.json", JSON.stringify({ title, variant: snapshot }, null, 2), "application/json")}>
+                <button type="button" onClick={() => downloadText("rookery-unsaved-edits.json", serializeAccountRecovery(title, snapshot), "application/json")}>
                   Download edits for recovery
                 </button>
               )}
@@ -264,13 +266,18 @@ function DraftEditor({ initial, client }: { initial: HostedDraft; client: Hosted
             <DraftControls
               draft={snapshot}
               notice={null}
+              allowAccountRecovery
               lastImport={imported?.info ?? null}
-              onImport={(next, fileName) => {
-                setImported({ info: { name: next.name, fileName, previousName: snapshot.name }, previous: snapshot });
+              onImport={(next, fileName, accountTitle) => {
+                setImported({ info: { name: next.name, fileName, previousName: snapshot.name }, previous: snapshot, previousTitle: title });
+                if (accountTitle !== undefined) setTitle(accountTitle);
                 replaceDraft(next);
               }}
               onUndoImport={() => {
-                if (imported) replaceDraft(imported.previous);
+                if (imported) {
+                  setTitle(imported.previousTitle);
+                  replaceDraft(imported.previous);
+                }
                 setImported(null);
               }}
             />

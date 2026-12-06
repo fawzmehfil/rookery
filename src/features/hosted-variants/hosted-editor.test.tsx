@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { firstFlightVariant } from "@rookery/rules/fixtures";
+import * as download from "@/features/draft-persistence/download";
 import { AccountEditor } from "./account-editor";
 import { CopyBrowserDraft } from "./copy-browser-draft";
 import { DraftDashboard } from "./draft-dashboard";
@@ -146,6 +147,43 @@ it("keeps an invalid board edit in the editor while the valid revision remains s
   expect(publishButton().disabled).toBe(true);
   expect(updateDraft).not.toHaveBeenCalled();
   expect(await client.readDraft(id)).toMatchObject({ ok: true, data: exampleOwnedDraft });
+});
+
+it("reopens a recovery download with its title and unsaved rules, and can undo it", async () => {
+  const client = ownerClient();
+  const user = userEvent.setup();
+  const updateDraft = vi.fn(client.updateDraft);
+  const downloadText = vi.spyOn(download, "downloadText").mockImplementation(() => {});
+  const editor = () => <AccountEditor id={id} client={{ ...client, updateDraft }} />;
+  const board = () => within(screen.getByRole("group", { name: "Variant editor board" }));
+  const currentTitle = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Account draft title" }).value;
+  try {
+    const first = render(editor());
+    const title = await screen.findByRole("textbox", { name: "Account draft title" });
+    await user.clear(title);
+    await user.type(title, "Recovered working draft");
+    await user.click(screen.getByRole("radio", { name: "Remove" }));
+    await user.click(board().getByRole("button", { name: /a1, White Runner/ }));
+    await user.click(screen.getByRole("button", { name: "Download edits for recovery" }));
+    const [name, text] = downloadText.mock.calls[0];
+    first.unmount();
+
+    render(editor());
+    await screen.findByRole("textbox", { name: "Account draft title" });
+    await user.upload(screen.getByLabelText("Import JSON"), new File([text], name, { type: "application/json" }));
+    await user.click(await screen.findByRole("button", { name: "Confirm import The Long Walk" }));
+    expect(currentTitle()).toBe("Recovered working draft");
+    expect(board().getByRole("button", { name: "a1" })).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    expect(publishButton().disabled).toBe(true);
+    expect(updateDraft).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Undo import" }));
+    expect(currentTitle()).toBe(exampleOwnedDraft.title);
+    expect(board().getByRole("button", { name: /a1, White Runner/ })).toBeTruthy();
+  } finally {
+    downloadText.mockRestore();
+  }
 });
 
 it("opens a remixed draft by ID and shows the exact source reference", async () => {

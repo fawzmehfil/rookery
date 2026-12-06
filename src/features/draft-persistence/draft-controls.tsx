@@ -24,19 +24,20 @@ export type DraftControlsProps = {
   status?: SaveStatus;
   notice: RecoveryNotice | null;
   onReset?: () => Promise<void>;
-  /** Receives an import that already passed every validation step. */
-  onImport: (variant: VariantDefinition, fileName: string) => void;
+  /** Account recovery files can restore work that still needs semantic fixes. */
+  allowAccountRecovery?: boolean;
+  onImport: (variant: VariantDefinition, fileName: string, accountTitle?: string) => void;
   lastImport: LastImport | null;
   onUndoImport: () => void;
 };
 
 type ImportFailure = Readonly<{ fileName: string; code: DraftErrorCode; message: string; issues: readonly DraftIssue[] }>;
-type PendingImport = Readonly<{ fileName: string; variant: VariantDefinition; source: "envelope" | "legacy-variant" }>;
+type PendingImport = Extract<DecodeResult, { ok: true }> & { fileName: string };
 
 const MAX_LISTED_ISSUES = 10;
 
 /** Save status, export, import, reset, and recovery guidance for the local draft. */
-export function DraftControls({ draft, status, notice, onReset, onImport, lastImport, onUndoImport }: DraftControlsProps) {
+export function DraftControls({ draft, status, notice, onReset, allowAccountRecovery, onImport, lastImport, onUndoImport }: DraftControlsProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [reading, setReading] = useState(false);
@@ -66,13 +67,13 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
     setImportFailure(null);
     setPendingImport(null);
 
-    const result = await decodeFile(file, setReading);
+    const result = await decodeFile(file, setReading, allowAccountRecovery);
     if (!result.ok) {
       setImportFailure({ fileName: file.name, code: result.code, message: result.message, issues: result.issues });
       return;
     }
     // Nothing changes until the creator confirms the summary.
-    setPendingImport({ fileName: file.name, variant: result.variant, source: result.source });
+    setPendingImport({ ...result, fileName: file.name });
   }
 
   return (
@@ -103,9 +104,9 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
             setFeedback("Import cancelled. Your draft is unchanged.");
           }}
           onConfirm={() => {
-            const { variant, fileName } = pendingImport;
+            const { variant, fileName, accountTitle } = pendingImport;
             setPendingImport(null);
-            onImport(variant, fileName);
+            onImport(variant, fileName, accountTitle);
           }}
         />
       )}
@@ -129,12 +130,12 @@ export function DraftControls({ draft, status, notice, onReset, onImport, lastIm
 }
 
 /** Reads and decodes a chosen file. Oversized files are rejected from their size without being read. */
-async function decodeFile(file: File, setReading: (reading: boolean) => void): Promise<DecodeResult> {
+async function decodeFile(file: File, setReading: (reading: boolean) => void, allowAccountRecovery?: boolean): Promise<DecodeResult> {
   if (file.size > MAX_IMPORT_BYTES) return parseImportText("", file.size);
 
   setReading(true);
   try {
-    return parseImportText(await readFileText(file), file.size);
+    return parseImportText(await readFileText(file), file.size, allowAccountRecovery);
   } catch {
     return { ok: false, code: "IMPORT_READ_FAILED", message: draftErrorMessages.IMPORT_READ_FAILED, issues: [] };
   } finally {
@@ -147,7 +148,8 @@ export function importSummary({ variant, source }: Pick<PendingImport, "variant"
   const types = variant.pieceTypes.length;
   const pieces = variant.setup.length;
   const legacy = source === "legacy-variant" ? " This is an older Rookery variant file without a draft envelope." : "";
-  return `${variant.name}: ${variant.board.files} × ${variant.board.ranks} board, ${objective}, ${types} piece type${types === 1 ? "" : "s"}, ${pieces} starting piece${pieces === 1 ? "" : "s"}.${legacy}`;
+  const recovery = source === "account-recovery" ? " This restores your account draft title and working rules." : "";
+  return `${variant.name}: ${variant.board.files} × ${variant.board.ranks} board, ${objective}, ${types} piece type${types === 1 ? "" : "s"}, ${pieces} starting piece${pieces === 1 ? "" : "s"}.${legacy}${recovery}`;
 }
 
 function ImportedNotice({ lastImport, onUndo, browserDraft }: { lastImport: LastImport; onUndo: () => void; browserDraft: boolean }) {
