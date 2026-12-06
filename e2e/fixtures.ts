@@ -86,3 +86,18 @@ export const showcases = [
 ] as const satisfies readonly {
   name: string; objective: string; winner: string; victory: string; moves: readonly Move[];
 }[];
+
+/**
+ * Fails the test on any uncaught page error or console error. A 404 page may
+ * allow the browser's own report of the document's 404 status.
+ */
+export function watchConsole(page: Page, { allowDocument404 = false } = {}) {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    if (allowDocument404 && message.text().includes("status of 404")) return;
+    problems.push(`console: ${message.text()}`);
+  });
+  return () => expect(problems, "browser console should stay clean").toEqual([]);
+}

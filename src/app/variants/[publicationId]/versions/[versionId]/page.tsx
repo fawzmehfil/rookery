@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { publicVersionPath } from "@/features/hosted-variants/contracts";
 import { PublicVersionUnavailable } from "@/features/public-variant/public-shell";
 import { PublicVariant } from "@/features/public-variant/public-variant";
+import { RemixAction } from "@/features/public-variant/remix-action";
 import styles from "@/features/public-variant/public-variant.module.css";
 import { loadPublicVersionPage } from "@/server/publishing/public-version-page";
 
@@ -42,5 +43,5 @@ export default async function PublicVersionPage({ params }: Props) {
       />
     );
   }
-  return <PublicVariant version={loaded.version} />;
+  return <PublicVariant version={loaded.version} actions={<RemixAction version={loaded.version} />} />;
 }

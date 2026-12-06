@@ -69,21 +69,11 @@ before streaming starts.
 6. **Header account menu.** The header includes the existing `AccountMenu`, so
    a guest can sign in and return to the same exact-version page.
 
-## Remix seam for S3-08
+## Remix seam
 
-`PublicVariant` accepts an `actions` prop, rendered next to Play this version:
-
-```tsx
-// src/app/variants/[publicationId]/versions/[versionId]/page.tsx
-return <PublicVariant version={loaded.version} actions={<RemixAction source={referenceOf(loaded.version)} />} />;
-```
-
-The page stays complete without it. The remix action owns its own
-confirmation, pending, sign-in return and error states. The sign-in return
-path is this page's own path, which `safeReturnPath` already accepts.
-Attribution after the remixer publishes uses this page unchanged: the remix
-page links `remixParent` with `publicVersionPath` and shows its stored creator
-label.
+`PublicVariant` accepts an `actions` prop, rendered next to Play this version.
+The page passes the remix action from S3-08 there. See
+[remix flow](sprint-3-remix-flow.md).
 
 ## Verification
 

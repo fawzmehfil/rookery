@@ -17,6 +17,7 @@ import { createDraftSchema, publicVersionPath, recordIdSchema, type HostedDraft,
 import { HostedFeedback } from "./hosted-feedback";
 import { hostedVariantClient } from "./http-client";
 import { accountDraftPath, accountDraftsPath } from "./paths";
+import { RemixSource } from "./remix-source";
 import styles from "./hosted-workspace.module.css";
 
 const unavailable: HostedError = { code: "UNAVAILABLE", message: "Couldn't confirm the request. Your edits are still in this tab." };
@@ -214,7 +215,7 @@ function DraftEditor({ initial, client }: { initial: HostedDraft; client: Hosted
                 setConfirmation(null);
                 setImported(null);
               }} /></label>
-              {initial.remixParent && <p>Remixed from <Link href={publicVersionPath(initial.remixParent)} target="_blank">the original public version</Link>.</p>}
+              {initial.remixParent && <RemixSource parent={initial.remixParent} client={client} />}
               <p role="status">{pending === "save" ? "Saving account draft…" :
                 pending === "publish" ? "Publishing saved revision…" :
                 pending === "copy" ? "Saving a separate private copy…" :

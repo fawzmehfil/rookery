@@ -153,6 +153,25 @@
 .page button:focus-visible,
 .page input:focus-visible { outline: 3px solid #476f29; outline-offset: 3px; }
 
+/* The remix panel sits in the actions row and takes a full line of its own. */
+.remixPanel {
+  display: grid;
+  flex: 1 0 100%;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #cbd2c3;
+  border-radius: 9px;
+  background: #f7f8f4;
+}
+
+.remixPanel > * { margin: 0; }
+.remixPanel h2 { font-size: 16px; letter-spacing: -.02em; }
+.remixPanel p { font-size: 13px; line-height: 1.55; }
+.remixPanel [role="alert"] { color: #7c2a24; font-weight: 600; }
+.remixActions { display: flex; flex-wrap: wrap; gap: 10px; }
+.remixStatus { color: #3e5a2b; }
+.page [aria-disabled="true"] { opacity: .55; cursor: default; }
+
 .note,
 .muted { color: #64705d; font-size: 12px; line-height: 1.55; }
 
@@ -285,6 +304,8 @@
   .boardFrame { padding: 8px; }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .facts div:last-child { grid-column: 1 / -1; }
-  .actions > * { flex: 1 1 auto; }
+  .actions > *,
+  .remixActions > * { flex: 1 1 auto; }
+  .actions > .remixPanel { flex-basis: 100%; }
   .shareRow { flex-direction: column; }
 }

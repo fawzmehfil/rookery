@@ -1,27 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { DRAFT_STORAGE_KEY, showcases, square } from "./fixtures";
+import { DRAFT_STORAGE_KEY, showcases, square, watchConsole } from "./fixtures";
 import { seedPublishedVersions, type PublishedVersionSeed, type SeededVersion } from "./published-versions";
 
 const databaseConfigured = Boolean(process.env.DATABASE_URL);
 const testDatabaseUrl = process.env.ROOKERY_DB_TEST_URL;
 const path = ({ publicationId, versionId }: Pick<SeededVersion, "publicationId" | "versionId">) =>
   `/variants/${publicationId}/versions/${versionId}`;
-
-/**
- * Fails the test on any uncaught page error or console error. A 404 page may
- * allow the browser's own report of the document's 404 status.
- */
-function watchConsole(page: Page, { allowDocument404 = false } = {}) {
-  const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-  page.on("console", (message) => {
-    if (message.type() !== "error") return;
-    if (allowDocument404 && message.text().includes("status of 404")) return;
-    problems.push(`console: ${message.text()}`);
-  });
-  return () => expect(problems, "browser console should stay clean").toEqual([]);
-}
 
 async function expectNoHorizontalScroll(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -136,6 +121,8 @@ test.describe("published versions for a signed-out visitor", () => {
     await page.getByRole("button", { name: "Back to variant page" }).focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "Play this version" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Remix this version" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("textbox", { name: "Link to this version" })).toBeFocused();
     await page.keyboard.press("Tab");

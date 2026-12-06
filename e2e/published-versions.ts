@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { firstFlightVariant, longWalkVariant } from "@rookery/rules/fixtures";
-import { inArray } from "drizzle-orm";
+import { and, inArray, isNotNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../src/server/db/schema";
@@ -17,6 +17,8 @@ export type SeededVersion = {
   versionNumber: number;
 };
 
+export type SeededAccount = { id: string; displayName: string };
+
 export type PublishedVersionSeed = {
   /** Alice's first published version. */
   original: SeededVersion;
@@ -24,6 +26,8 @@ export type PublishedVersionSeed = {
   revised: SeededVersion;
   /** Bob's published remix of the original version. */
   remix: SeededVersion;
+  /** The two test accounts' internal IDs and public names. */
+  accounts: { alice: SeededAccount; bob: SeededAccount };
   /** Account, draft and owner IDs that must never appear on a public page. */
   privateIds: string[];
   close(): Promise<void>;
@@ -91,13 +95,20 @@ export async function seedPublishedVersions(url: string): Promise<PublishedVersi
     original: { publicationId: alicePublication.id, versionId: original.id, title: "First Flight", creator: alice.displayName, versionNumber: 1 },
     revised: { publicationId: alicePublication.id, versionId: revised.id, title: "The Long Walk", creator: alice.displayName, versionNumber: 2 },
     remix: { publicationId: bobPublication.id, versionId: remix.id, title: "First Flight Remix", creator: bob.displayName, versionNumber: 1 },
+    accounts: { alice, bob },
     privateIds: [alice.id, bob.id, aliceDraft.id, bobDraft.id],
     async close() {
       const owners = [alice.id, bob.id];
-      // Drafts point at versions, and the remix version points at the original.
+      // Drafts point at versions, and remix versions point at their sources.
+      // Tests may have published more versions for these accounts, so every
+      // version of their publications goes, remixes first.
       await db.delete(drafts).where(inArray(drafts.ownerId, owners));
-      await db.delete(publishedVersions).where(inArray(publishedVersions.id, [remix.id]));
-      await db.delete(publishedVersions).where(inArray(publishedVersions.id, [original.id, revised.id]));
+      const owned = (await db.select({ id: publications.id }).from(publications)
+        .where(inArray(publications.ownerId, owners))).map(({ id }) => id);
+      await db.delete(publishedVersions).where(and(
+        inArray(publishedVersions.publicationId, owned), isNotNull(publishedVersions.remixParentVersionId),
+      ));
+      await db.delete(publishedVersions).where(inArray(publishedVersions.publicationId, owned));
       await db.delete(publications).where(inArray(publications.ownerId, owners));
       await db.delete(appUsers).where(inArray(appUsers.id, owners));
       await connection.end();
